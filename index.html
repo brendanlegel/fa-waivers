@@ -220,6 +220,10 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:18px 0}
     <div class="card" id="svAbout">
       <h2>About you</h2>
       <div class="row">
+        <label class="f"><span>First name <b>*</b></span><input type="text" id="svFirst" autocapitalize="words" autocomplete="off"></label>
+        <label class="f"><span>Last name <b>*</b></span><input type="text" id="svLast" autocapitalize="words" autocomplete="off"></label>
+      </div>
+      <div class="row">
         <label class="f"><span>Date of birth <b>*</b></span><input type="date" id="svDob"></label>
         <label class="f"><span>Email <b>*</b></span><input type="email" id="svEmail" autocapitalize="off" inputmode="email" placeholder="example@example.com"></label>
       </div>
@@ -860,7 +864,7 @@ const WB_QUESTIONS = [
   {id:"fatigue", label:"How fatigued do you feel right now?",                              low:"Completely fatigued",          high:"Not fatigued at all"},
   {id:"energy",  label:"How would you rate your energy level right now?",                  low:"Completely drained",           high:"Fully energized"},
   {id:"pain",    label:"How free from aches and pains do you feel right now?",             low:"Not at all",                   high:"Completely free from pain"},
-  {id:"comfort", label:"How would you rate your current level of physical comfort?",       low:"Significant physical discomfort", high:"Complete physical comfort"},
+  {id:"comfort", label:"How would you rate your current level of physical comfort?",       low:"Feeling significant physical discomfort", high:"Feeling complete physical comfort"},
   {id:"overall", label:"How would you rate your overall sense of well-being at this moment?", low:"Poor overall well-being",  high:"Excellent overall well-being"},
   {id:"skin",    label:"How would you rate your skin smoothness at this moment?",          low:"Very rough",                   high:"Very smooth", noScore:true}
 ].map(q => ({...q, max:5, better:"higher"}));
@@ -1099,10 +1103,11 @@ async function startSurvey(rec, phase){
   $("#svCancel").textContent = pre ? "Skip" : "Cancel";
   const maxTxt = questions.some(q=>qMax(q)===10) ? "0–10" : "0–5";
   $("#svIntroText").innerHTML = pre
-    ? `<h2 style="margin-bottom:6px">Hi ${esc(rec.firstName)}! Let's get a snapshot of your current well-being</h2><p class="small" style="margin:0">Please rate how you feel <b>right now</b> using the ${maxTxt} scale, with 0 being the most negative and ${maxTxt.slice(-1)==="0"?"10":"5"} the most positive.</p>`
+    ? `<h2 style="margin-bottom:6px">Hi ${esc(rec.firstName)}! Complete this quick form to get a personalized snapshot of your current well-being.</h2><p class="small" style="margin:0">Please rate how you feel <b>right now</b> using the 0–5 scale, with 0 being the most negative and 5 the most positive.</p>`
     : `<h2 style="margin-bottom:6px">Welcome back, ${esc(rec.firstName)}! Let's measure the shift</h2><p class="small" style="margin:0">See how your session influenced your wellness score. Rate how you feel <b>right now</b>, with 0 being the most negative and ${maxTxt.slice(-1)==="0"?"10":"5"} the most positive.</p>`;
   // about-you (pre only)
   $("#svAbout").classList.toggle("hidden", !pre);
+  $("#svFirst").value = rec.firstName || ""; $("#svLast").value = rec.lastName || "";
   $("#svDob").value = rec.dob || ""; $("#svEmail").value = rec.email || ""; $("#svWeight").value = "";
   setPick("#svSex", rec.sex ? [rec.sex] : []); setPick("#svWeightUnit", ["lb"]);
   // session details (post only)
@@ -1159,11 +1164,14 @@ function buildSurvey(){
     let extra = {};
     if(sv.phase==="pre"){
       const email = $("#svEmail").value.trim(), dob = $("#svDob").value, sex = pickVals("#svSex")[0], w = $("#svWeight").value.trim();
+      const fn = $("#svFirst").value.trim(), ln = $("#svLast").value.trim();
+      if(!fn){ $("#svFirst").classList.add("err"); errs.push("first name"); }
+      if(!ln){ $("#svLast").classList.add("err"); errs.push("last name"); }
       if(!dob){ $("#svDob").classList.add("err"); errs.push("date of birth"); }
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ $("#svEmail").classList.add("err"); errs.push("a valid email"); }
       if(!sex){ $("#svSex").classList.add("err"); errs.push("sex"); }
       if(!w || isNaN(parseFloat(w))){ $("#svWeight").classList.add("err"); errs.push("body weight"); }
-      extra = {dob, email, sex, weight: w, weightUnit: pickVals("#svWeightUnit")[0] || "lb"};
+      extra = {firstName: fn, lastName: ln, dob, email, sex, weight: w, weightUnit: pickVals("#svWeightUnit")[0] || "lb"};
     } else {
       const prods = pickVals("#svProducts"), len = pickVals("#svLength")[0];
       if(!prods.length){ $("#svProducts").classList.add("err"); errs.push("product used"); }
@@ -1180,7 +1188,7 @@ function buildSurvey(){
     }
     const rec = await DB.get(sv.rec.id); rec.sessions = rec.sessions || [];
     if(sv.phase==="pre"){
-      rec.dob = extra.dob; rec.sex = extra.sex; if(extra.email) rec.email = extra.email;
+      rec.firstName = extra.firstName; rec.lastName = extra.lastName; rec.dob = extra.dob; rec.sex = extra.sex; if(extra.email) rec.email = extra.email;
       rec.sessions.push({id:uid(), v:2, startedAt:Date.now(), questions:sv.questions.map(q=>({...q})), pre:{answers:{...sv.answers}, at:Date.now(), ...extra}, post:null});
       await saveRec(rec);
       thanks(rec.firstName, `Your wellness score before the session is ${wbScore(sv.questions, sv.answers)} / 50. Enjoy your session! When you're finished, tap “After-session survey” on the home screen.`);
@@ -1194,7 +1202,7 @@ function buildSurvey(){
         : "Thank you for your feedback! Please hand the tablet back to your practitioner.");
     }
   };
-  ["#svDob","#svEmail","#svWeight","#svProductOther","#svLengthOther"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("err")));
+  ["#svFirst","#svLast","#svDob","#svEmail","#svWeight","#svProductOther","#svLengthOther"].forEach(id => $(id).addEventListener("input", () => $(id).classList.remove("err")));
 }
 
 /* phone lookup for returning clients (shows first name + last initial only) */
